@@ -23,10 +23,14 @@ import {
   Plus,
   Edit3,
   Trash2,
+  UserPlus,
+  Bell,
+  CheckCircle2,
 } from 'lucide-react';
 import { Card, CardHeader, CardTitle, CardContent } from '../../components/ui/card';
 import { Button } from '../../components/ui/button';
 import { PersonAutocomplete, PersonSuggestion } from '../../components/ui/person-autocomplete';
+import { getSocket } from '../../lib/socket';
 import { api } from '../../lib/api';
 import { COMPANY_DEPARTMENT_DATA, getDepartmentInfo } from '../../data/company-departments';
 import staffDirectoryData from '../../data/staff-directory.json';
@@ -68,6 +72,13 @@ export function StaffDirectoryPage() {
   const [users, setUsers] = useState<any[]>([]);
   const [directoryOverrides, setDirectoryOverrides] = useState<any[]>([]);
   const [assets, setAssets] = useState<any[]>(staticAssetsInventory as any[]);
+  const [hrSubmissions, setHrSubmissions] = useState<any[]>([]);
+  const [reviewingSubmission, setReviewingSubmission] = useState<any | null>(null);
+  const [reviewForm, setReviewForm] = useState<any | null>(null);
+  const [reviewNotes, setReviewNotes] = useState('');
+  const [isProcessingReview, setIsProcessingReview] = useState(false);
+  const [reviewError, setReviewError] = useState<string | null>(null);
+  const [admitBannerMsg, setAdmitBannerMsg] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
 
   // Search & Filter state
@@ -115,7 +126,19 @@ export function StaffDirectoryPage() {
       );
       if (selectedStaff?.linkedUser?.id === targetUser.id) {
         setSelectedStaff((prev: any) =>
-          prev ? { ...prev, linkedUser: { ...prev.linkedUser, isActive: nextActive } } : prev,
+          prev
+            ? {
+                ...prev,
+                isDeactivated: !nextActive,
+                registrationStatus:
+                  prev.registrationStatus === 'NEW_JOINER'
+                    ? 'NEW_JOINER'
+                    : nextActive && prev.hasLoggedIn
+                    ? 'ACTIVE'
+                    : 'PENDING',
+                linkedUser: { ...prev.linkedUser, isActive: nextActive },
+              }
+            : prev,
         );
       }
     } catch (err: any) {
@@ -180,14 +203,40 @@ export function StaffDirectoryPage() {
     }
   };
 
+  const fetchHrSubmissions = async () => {
+    try {
+      const res = await api.get('/hr-onboarding');
+      if (Array.isArray(res.data)) {
+        setHrSubmissions(res.data);
+      }
+    } catch (e) {
+      console.warn('Failed to fetch HR onboarding submissions:', e);
+    }
+  };
+
   const refreshAll = async () => {
     setIsLoading(true);
-    await Promise.all([fetchUsers(), fetchDirectoryOverrides(), fetchAssets()]);
+    await Promise.all([
+      fetchUsers(),
+      fetchDirectoryOverrides(),
+      fetchAssets(),
+      fetchHrSubmissions(),
+    ]);
     setIsLoading(false);
   };
 
   useEffect(() => {
     refreshAll();
+    const s = getSocket();
+    const onNotif = (payload: any) => {
+      if (payload?.type === 'HR_ONBOARDING_SUBMISSION') {
+        fetchHrSubmissions();
+      }
+    };
+    s.on('notification', onNotif);
+    return () => {
+      s.off('notification', onNotif);
+    };
   }, []);
 
   // Merged Staff Roster (Excel baseline + Firestore directory overrides + Registered Users + Deployed Assets)
@@ -279,6 +328,8 @@ export function StaffDirectoryPage() {
       });
 
       const isRegistered = Boolean(matchedUser);
+      const hasLoggedIn = Boolean(matchedUser?.lastLogin);
+      const isDeactivated = Boolean(matchedUser && matchedUser.isActive === false);
       const assignedAssets = assets.filter((a) => {
         if (matchedUser && a.assignedToId === matchedUser.id) return true;
         if (a.assignedToName && norm(a.assignedToName) === norm(s.name)) return true;
@@ -299,7 +350,9 @@ export function StaffDirectoryPage() {
       return {
         ...s,
         isRegistered,
-        registrationStatus: isRegistered ? 'ACTIVE' : 'PENDING',
+        hasLoggedIn,
+        isDeactivated,
+        registrationStatus: isRegistered && hasLoggedIn && !isDeactivated ? 'ACTIVE' : 'PENDING',
         linkedUser: matchedUser || null,
         email: matchedUser?.email || s.email || '',
         assignedAssets,
@@ -342,6 +395,8 @@ export function StaffDirectoryPage() {
           immediateSupervisor: '',
           assignedHod: u.hodName || hodInfo?.hod || 'Under HOD',
           isRegistered: true,
+          hasLoggedIn: Boolean(u.lastLogin),
+          isDeactivated: u.isActive === false,
           registrationStatus: 'NEW_JOINER',
           source: 'SYSTEM_REGISTRATION',
           linkedUser: u,
@@ -374,7 +429,9 @@ export function StaffDirectoryPage() {
     const filtered = mergedStaff.filter((s) => {
       if (companyFilter !== 'ALL' && s.company !== companyFilter) return false;
       if (deptFilter !== 'ALL' && s.department !== deptFilter) return false;
-      if (statusFilter !== 'ALL' && s.registrationStatus !== statusFilter) return false;
+      if (statusFilter === 'ACTIVE' && (!s.hasLoggedIn || s.isDeactivated)) return false;
+      if (statusFilter === 'PENDING' && (s.hasLoggedIn || s.isDeactivated)) return false;
+      if (statusFilter === 'NEW_JOINER' && s.registrationStatus !== 'NEW_JOINER') return false;
       if (hodOnlyFilter && !s.isDepartmentHod) return false;
       if (directorOnlyFilter && !s.isDirector) return false;
       if (searchQuery.trim()) {
@@ -414,8 +471,8 @@ export function StaffDirectoryPage() {
 
   // KPI counters
   const totalStaffCount = mergedStaff.length;
-  const activeStaffCount = mergedStaff.filter((s) => s.registrationStatus === 'ACTIVE').length;
-  const pendingStaffCount = mergedStaff.filter((s) => s.registrationStatus === 'PENDING').length;
+  const activeStaffCount = mergedStaff.filter((s) => s.hasLoggedIn && !s.isDeactivated).length;
+  const pendingStaffCount = mergedStaff.filter((s) => !s.hasLoggedIn && !s.isDeactivated).length;
   const newJoinerStaffCount = mergedStaff.filter((s) => s.registrationStatus === 'NEW_JOINER').length;
   const hodStaffCount = mergedStaff.filter((s) => s.isDepartmentHod).length;
   const directorCount = mergedStaff.filter((s) => s.isDirector).length;
@@ -564,6 +621,21 @@ export function StaffDirectoryPage() {
         setCredentialSuccessMsg(`Account created! Login credentials dispatched to ${staffEmailInput} from IT Manager.`);
       }
       await fetchUsers();
+      if (res.data?.user) {
+        setSelectedStaff((prev: any) =>
+          prev
+            ? {
+                ...prev,
+                isRegistered: true,
+                hasLoggedIn: false,
+                isDeactivated: false,
+                registrationStatus: 'PENDING',
+                linkedUser: res.data.user,
+                email: res.data.user.email || prev.email,
+              }
+            : prev,
+        );
+      }
     } catch (err: any) {
       const msg = err?.response?.data?.message || err?.message || 'Failed to provision staff account';
       setCredentialErrorMsg(Array.isArray(msg) ? msg.join(', ') : msg);
@@ -783,6 +855,81 @@ export function StaffDirectoryPage() {
     }
   };
 
+  const openReviewSubmissionModal = (sub: any) => {
+    setReviewingSubmission(sub);
+    setReviewForm({
+      name: sub.name || '',
+      shortName: sub.shortName || '',
+      epfNo: sub.epfNo || '',
+      email: sub.email || '',
+      company: sub.company || 'SCI',
+      department: sub.department || 'General',
+      designation: sub.designation || '',
+      assignedHod: sub.assignedHod && sub.assignedHod !== '-' ? sub.assignedHod : '',
+      immediateSupervisor: sub.immediateSupervisor || '',
+      nic: sub.nic || '',
+      gender: sub.gender || 'Male',
+      joinedDate: sub.joinedDate || '',
+      phone: sub.phone || '',
+      workLocation: sub.workLocation || '',
+    });
+    setReviewNotes('');
+    setReviewError(null);
+  };
+
+  const handleAdmitSubmission = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!reviewingSubmission || !reviewForm) return;
+    setReviewError(null);
+    try {
+      setIsProcessingReview(true);
+      await api.post(`/hr-onboarding/${reviewingSubmission.id}/admit`, {
+        ...reviewForm,
+        reviewNotes,
+      });
+      setAdmitBannerMsg(
+        `Admitted "${reviewForm.name}" into the Corporate Staff & Asset Directory!`,
+      );
+      setReviewingSubmission(null);
+      setReviewForm(null);
+      await Promise.all([fetchDirectoryOverrides(), fetchHrSubmissions(), fetchUsers()]);
+      window.dispatchEvent(new CustomEvent('sci:notifications-updated'));
+    } catch (err: any) {
+      const msg = err?.response?.data?.message || err?.message || 'Failed to admit employee.';
+      setReviewError(Array.isArray(msg) ? msg.join(', ') : msg);
+    } finally {
+      setIsProcessingReview(false);
+    }
+  };
+
+  const handleRejectSubmission = async () => {
+    if (!reviewingSubmission) return;
+    setReviewError(null);
+    try {
+      setIsProcessingReview(true);
+      await api.post(`/hr-onboarding/${reviewingSubmission.id}/reject`, {
+        reviewNotes: reviewNotes.trim() || 'Returned by Administrator for corrections.',
+      });
+      setAdmitBannerMsg(
+        `Returned "${reviewingSubmission.name}" to HR (${reviewingSubmission.submittedByName}).`,
+      );
+      setReviewingSubmission(null);
+      setReviewForm(null);
+      await fetchHrSubmissions();
+      window.dispatchEvent(new CustomEvent('sci:notifications-updated'));
+    } catch (err: any) {
+      const msg = err?.response?.data?.message || err?.message || 'Failed to return submission.';
+      setReviewError(Array.isArray(msg) ? msg.join(', ') : msg);
+    } finally {
+      setIsProcessingReview(false);
+    }
+  };
+
+  const pendingHrSubmissions = useMemo(
+    () => hrSubmissions.filter((s) => s.status === 'PENDING_REVIEW'),
+    [hrSubmissions],
+  );
+
   return (
     <div className="space-y-6 font-['Inter',sans-serif]">
       {/* Header */}
@@ -797,6 +944,12 @@ export function StaffDirectoryPage() {
               <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
               Real-Time IT Hardware Pool
             </span>
+            {pendingHrSubmissions.length > 0 && (
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-900 border border-amber-300 animate-pulse">
+                <Bell className="w-3 h-3 text-amber-600" />
+                {pendingHrSubmissions.length} HR Onboarding Pending Review
+              </span>
+            )}
           </div>
           <h1 className="text-xl font-bold tracking-tight text-slate-900">
             Corporate Staff &amp; Asset Directory
@@ -826,6 +979,92 @@ export function StaffDirectoryPage() {
           </Button>
         </div>
       </div>
+
+      {/* HR Onboarding Admissions Notification Queue */}
+      {admitBannerMsg && (
+        <div className="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-900 text-xs font-semibold flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+            <span>{admitBannerMsg}</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setAdmitBannerMsg(null)}
+            className="text-emerald-700 hover:text-emerald-900 p-0.5"
+          >
+            <X className="w-3.5 h-3.5" />
+          </button>
+        </div>
+      )}
+
+      {pendingHrSubmissions.length > 0 && (
+        <Card className="border-2 border-amber-300 bg-gradient-to-r from-amber-50/90 via-white to-emerald-50/50 shadow-sm overflow-hidden">
+          <CardHeader className="py-3 px-4 border-b border-amber-200/80 bg-amber-100/50 flex flex-row items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <div className="w-7 h-7 rounded-lg bg-amber-500 text-white flex items-center justify-center shrink-0">
+                <UserPlus className="w-4 h-4" />
+              </div>
+              <div>
+                <h3 className="text-xs font-bold text-amber-950 uppercase tracking-wider">
+                  New Employee Onboarding Notification ({pendingHrSubmissions.length} Pending Review)
+                </h3>
+                <p className="text-[11px] text-amber-800">
+                  Submitted by HR Onboarding team for Admin verification before admitting into the Corporate Staff Directory.
+                </p>
+              </div>
+            </div>
+          </CardHeader>
+          <CardContent className="p-0 divide-y divide-amber-200/60">
+            {pendingHrSubmissions.map((sub) => (
+              <div
+                key={sub.id}
+                className="p-3.5 flex flex-col lg:flex-row lg:items-center justify-between gap-3 text-xs hover:bg-amber-50/60 transition-colors"
+              >
+                <div className="space-y-1 min-w-0">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <span className="font-bold text-slate-900 text-sm">{sub.name}</span>
+                    <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-200/80 text-amber-950 border border-amber-300">
+                      Pending Admin Admission
+                    </span>
+                    <span className="text-[11px] text-slate-600 font-medium">
+                      {sub.designation} • <strong>{sub.company}</strong> ({sub.department})
+                    </span>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[11px] text-slate-600 font-mono">
+                    <span>NIC: {sub.nic || '—'}</span>
+                    <span>EPF: {sub.epfNo || '—'}</span>
+                    <span>Joined: {sub.joinedDate || '—'}</span>
+                    {sub.email && <span className="text-blue-700">{sub.email}</span>}
+                    {sub.assignedHod && sub.assignedHod !== '-' && (
+                      <span className="font-sans text-amber-800 font-semibold">
+                        HOD: {sub.assignedHod}
+                      </span>
+                    )}
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2 text-[10px] text-slate-500">
+                    <span>
+                      Reported by <strong className="text-slate-700">{sub.submittedByName}</strong> (HR) •{' '}
+                      {sub.submittedAt ? new Date(sub.submittedAt).toLocaleString() : ''}
+                    </span>
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-2 shrink-0">
+                  <Button
+                    type="button"
+                    size="sm"
+                    onClick={() => openReviewSubmissionModal(sub)}
+                    className="bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold shadow-xs"
+                  >
+                    <CheckCircle2 className="w-3.5 h-3.5 mr-1.5" />
+                    Review &amp; Admit
+                  </Button>
+                </div>
+              </div>
+            ))}
+          </CardContent>
+        </Card>
+      )}
 
       {/* Top KPI Metrics Cards */}
       <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
@@ -1246,9 +1485,20 @@ export function StaffDirectoryPage() {
                       )}
                     </td>
 
-                    {/* System Status: Active / Inactive / New Joiner */}
+                    {/* System Status: Active (after first login) / Pending First Login / Deactivated / New Joiner */}
                     <td className="py-2.5 px-2.5 min-w-0">
-                      {staff.registrationStatus === 'ACTIVE' ? (
+                      {staff.isDeactivated ? (
+                        <div className="min-w-0">
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-100 text-rose-800 border border-rose-200 whitespace-nowrap">
+                            Deactivated
+                          </span>
+                          {staff.email && (
+                            <p className="text-[10px] text-slate-500 font-mono mt-0.5 truncate" title={staff.email}>
+                              {staff.email}
+                            </p>
+                          )}
+                        </div>
+                      ) : staff.registrationStatus === 'ACTIVE' ? (
                         <div className="min-w-0">
                           <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-300 whitespace-nowrap">
                             <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse shrink-0" />
@@ -1262,9 +1512,32 @@ export function StaffDirectoryPage() {
                         </div>
                       ) : staff.registrationStatus === 'NEW_JOINER' ? (
                         <div className="min-w-0">
-                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-purple-100 text-purple-800 border border-purple-300 whitespace-nowrap">
-                            <Sparkles className="w-3 h-3 text-purple-600 shrink-0" />
-                            New Hire
+                          <div className="flex items-center gap-1 flex-wrap">
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-purple-100 text-purple-800 border border-purple-300 whitespace-nowrap">
+                              <Sparkles className="w-3 h-3 text-purple-600 shrink-0" />
+                              New Hire
+                            </span>
+                            {staff.hasLoggedIn ? (
+                              <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[9px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-200">
+                                Active
+                              </span>
+                            ) : (
+                              <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[9px] font-bold bg-amber-100 text-amber-800 border border-amber-200">
+                                Pending Login
+                              </span>
+                            )}
+                          </div>
+                          {staff.email && (
+                            <p className="text-[10px] text-slate-500 font-mono mt-0.5 truncate" title={staff.email}>
+                              {staff.email}
+                            </p>
+                          )}
+                        </div>
+                      ) : staff.isRegistered ? (
+                        <div className="min-w-0">
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800 border border-amber-300 whitespace-nowrap">
+                            <Clock className="w-3 h-3 text-amber-600 shrink-0" />
+                            Pending First Login
                           </span>
                           {staff.email && (
                             <p className="text-[10px] text-slate-500 font-mono mt-0.5 truncate" title={staff.email}>
@@ -1413,13 +1686,21 @@ export function StaffDirectoryPage() {
                         HOD
                       </span>
                     )}
-                    {selectedStaff.registrationStatus === 'ACTIVE' ? (
+                    {selectedStaff.isDeactivated ? (
+                      <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-100 text-rose-800 border border-rose-200">
+                        Deactivated
+                      </span>
+                    ) : selectedStaff.registrationStatus === 'ACTIVE' ? (
                       <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-200">
                         Active in System
                       </span>
                     ) : selectedStaff.registrationStatus === 'NEW_JOINER' ? (
                       <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-purple-100 text-purple-800 border border-purple-200">
-                        New Hire
+                        {selectedStaff.hasLoggedIn ? 'New Hire • Active' : 'New Hire • Pending First Login'}
+                      </span>
+                    ) : selectedStaff.isRegistered ? (
+                      <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800 border border-amber-200">
+                        Pending First Login
                       </span>
                     ) : (
                       <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 text-slate-600 border border-slate-200">
@@ -1595,13 +1876,24 @@ export function StaffDirectoryPage() {
                         <div className="flex items-center gap-2">
                           <span
                             className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
-                              selectedStaff.linkedUser?.isActive
+                              !selectedStaff.linkedUser?.isActive
+                                ? 'bg-rose-100 text-rose-800'
+                                : selectedStaff.linkedUser?.lastLogin
                                 ? 'bg-emerald-100 text-emerald-800'
-                                : 'bg-slate-200 text-slate-600'
+                                : 'bg-amber-100 text-amber-800'
                             }`}
                           >
-                            {selectedStaff.linkedUser?.isActive ? 'Active' : 'Deactivated'}
+                            {!selectedStaff.linkedUser?.isActive
+                              ? 'Deactivated'
+                              : selectedStaff.linkedUser?.lastLogin
+                              ? 'Active'
+                              : 'Pending First Login'}
                           </span>
+                          {selectedStaff.linkedUser?.lastLogin && (
+                            <span className="text-[10px] font-mono text-slate-400">
+                              Last login: {new Date(selectedStaff.linkedUser.lastLogin).toLocaleDateString()}
+                            </span>
+                          )}
                           {selectedStaff.linkedUser?.id && (
                             <button
                               type="button"
@@ -2161,6 +2453,219 @@ export function StaffDirectoryPage() {
                 >
                   {editingEmployee ? 'Save Employee Changes' : 'Add Employee'}
                 </Button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL: ADMIN REVIEW & ADMIT HR ONBOARDING SUBMISSION */}
+      {reviewingSubmission && reviewForm && (
+        <div className="fixed inset-0 z-[70] flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-sm">
+          <div className="bg-white rounded-2xl w-full max-w-2xl shadow-2xl border border-slate-200 overflow-hidden flex flex-col max-h-[92vh]">
+            <div className="px-6 py-4 border-b border-slate-100 bg-amber-50/70 flex items-center justify-between">
+              <div>
+                <div className="flex items-center gap-2">
+                  <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-200 text-amber-950 border border-amber-300">
+                    HR ONBOARDING REVIEW
+                  </span>
+                  <span className="text-[11px] text-slate-600">
+                    Submitted by <strong>{reviewingSubmission.submittedByName}</strong>
+                  </span>
+                </div>
+                <h3 className="text-base font-bold text-slate-900 mt-1">
+                  Review &amp; Admit New Employee: {reviewingSubmission.name}
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setReviewingSubmission(null)}
+                className="text-slate-400 hover:text-slate-700 p-1"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <form onSubmit={handleAdmitSubmission} className="p-6 overflow-y-auto space-y-4 text-xs">
+              {reviewingSubmission.notes && (
+                <div className="p-3 rounded-xl bg-blue-50/70 border border-blue-200 space-y-1.5 text-[11px]">
+                  <div>
+                    <strong className="text-blue-950">HR Notes:</strong>{' '}
+                    <span className="text-slate-700">{reviewingSubmission.notes}</span>
+                  </div>
+                </div>
+              )}
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-700 mb-1">Full Name *</label>
+                  <input
+                    type="text"
+                    required
+                    value={reviewForm.name}
+                    onChange={(e) => setReviewForm((s: any) => ({ ...s, name: e.target.value }))}
+                    className="w-full bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 text-xs text-slate-900"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-700 mb-1">Short / Display Name</label>
+                  <input
+                    type="text"
+                    value={reviewForm.shortName}
+                    onChange={(e) => setReviewForm((s: any) => ({ ...s, shortName: e.target.value }))}
+                    className="w-full bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 text-xs text-slate-900"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-700 mb-1">NIC / Passport</label>
+                  <input
+                    type="text"
+                    value={reviewForm.nic}
+                    onChange={(e) => setReviewForm((s: any) => ({ ...s, nic: e.target.value }))}
+                    className="w-full bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 text-xs font-mono text-slate-900"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-700 mb-1">EPF Number</label>
+                  <input
+                    type="text"
+                    value={reviewForm.epfNo}
+                    onChange={(e) => setReviewForm((s: any) => ({ ...s, epfNo: e.target.value }))}
+                    className="w-full bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 text-xs font-mono text-slate-900"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-700 mb-1">Working Email</label>
+                  <input
+                    type="email"
+                    value={reviewForm.email}
+                    onChange={(e) => setReviewForm((s: any) => ({ ...s, email: e.target.value }))}
+                    className="w-full bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 text-xs font-mono text-slate-900"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-700 mb-1">Designation</label>
+                  <input
+                    type="text"
+                    value={reviewForm.designation}
+                    onChange={(e) => setReviewForm((s: any) => ({ ...s, designation: e.target.value }))}
+                    className="w-full bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 text-xs text-slate-900"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-700 mb-1">Company *</label>
+                  <input
+                    type="text"
+                    required
+                    list="directory-company-list"
+                    value={reviewForm.company}
+                    onChange={(e) => setReviewForm((s: any) => ({ ...s, company: e.target.value }))}
+                    className="w-full bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 text-xs text-slate-900"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-700 mb-1">Department *</label>
+                  <input
+                    type="text"
+                    required
+                    list="directory-dept-list"
+                    value={reviewForm.department}
+                    onChange={(e) => setReviewForm((s: any) => ({ ...s, department: e.target.value }))}
+                    className="w-full bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 text-xs text-slate-900"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-700 mb-1">Assigned HOD</label>
+                  <PersonAutocomplete
+                    value={reviewForm.assignedHod}
+                    onChange={(val) => setReviewForm((s: any) => ({ ...s, assignedHod: val }))}
+                    suggestions={leadershipSuggestions}
+                    placeholder="Type HOD name to search & select..."
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-700 mb-1">Immediate Supervisor</label>
+                  <PersonAutocomplete
+                    value={reviewForm.immediateSupervisor}
+                    onChange={(val) =>
+                      setReviewForm((s: any) => ({ ...s, immediateSupervisor: val }))
+                    }
+                    suggestions={leadershipSuggestions}
+                    placeholder="Optional supervisor name..."
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-700 mb-1">Gender</label>
+                  <select
+                    value={reviewForm.gender}
+                    onChange={(e) => setReviewForm((s: any) => ({ ...s, gender: e.target.value }))}
+                    className="w-full bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 text-xs text-slate-900"
+                  >
+                    <option value="Male">Male</option>
+                    <option value="Female">Female</option>
+                    <option value="Other">Other</option>
+                    <option value="—">—</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-700 mb-1">Joined Date</label>
+                  <input
+                    type="text"
+                    value={reviewForm.joinedDate}
+                    onChange={(e) => setReviewForm((s: any) => ({ ...s, joinedDate: e.target.value }))}
+                    className="w-full bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 text-xs font-mono text-slate-900"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                  Admin Review Notes (optional for Admit, recommended for Return)
+                </label>
+                <input
+                  type="text"
+                  value={reviewNotes}
+                  onChange={(e) => setReviewNotes(e.target.value)}
+                  placeholder="Optional verification notes or reason if returning to HR..."
+                  className="w-full bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 text-xs text-slate-900"
+                />
+              </div>
+
+              {reviewError && (
+                <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 font-semibold flex items-center gap-2">
+                  <AlertCircle className="w-4 h-4 text-rose-600 shrink-0" />
+                  <span>{reviewError}</span>
+                </div>
+              )}
+
+              <div className="flex items-center justify-between gap-2 pt-3 border-t border-slate-100 flex-wrap">
+                <Button
+                  type="button"
+                  variant="outline"
+                  disabled={isProcessingReview}
+                  onClick={handleRejectSubmission}
+                  className="border-rose-200 text-rose-700 hover:bg-rose-50 text-xs font-semibold"
+                >
+                  Return / Reject to HR
+                </Button>
+                <div className="flex items-center gap-2">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={() => setReviewingSubmission(null)}
+                  >
+                    Cancel
+                  </Button>
+                  <Button
+                    type="submit"
+                    variant="primary"
+                    isLoading={isProcessingReview}
+                    className="bg-emerald-600 hover:bg-emerald-500 text-white font-semibold"
+                  >
+                    <CheckCircle2 className="w-3.5 h-3.5 mr-1.5" />
+                    Admit Employee to Staff
+                  </Button>
+                </div>
               </div>
             </form>
           </div>

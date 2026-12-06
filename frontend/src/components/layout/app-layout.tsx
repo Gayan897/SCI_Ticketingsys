@@ -1,10 +1,13 @@
 import React, { useEffect } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
+import { Bell, X } from 'lucide-react';
 import { ZammadSidebar } from './zammad-sidebar';
 import { ZammadSecondaryPanel } from './zammad-secondary-panel';
 import { ZammadTabBar } from './zammad-tab-bar';
 import { useWorkspaceStore } from '../../stores/workspace.store';
 import { useAuthStore } from '../../stores/auth.store';
+import { useNotificationsStore, AppNotification } from '../../stores/notifications.store';
+import { getSocket } from '../../lib/socket';
 
 // Page Views
 import { DashboardPage } from '../../pages/dashboard/index';
@@ -27,13 +30,74 @@ import { HodAssetRequestsPage } from '../../pages/hod/hod-asset-requests-page';
 import { HodDepartmentAssetsPage } from '../../pages/hod/hod-department-assets-page';
 import { MyAssetsPage } from '../../pages/employee/my-assets-page';
 import { AdminAssetsInventoryPage } from '../../pages/admin/admin-assets-inventory-page';
+import { HrOnboardingPage } from '../../pages/hr/hr-onboarding-page';
+import { UserProfilePage } from '../../pages/profile/index';
 
 export function AppLayout() {
   const { tabs, activeTabId, openTab, setActiveTab } = useWorkspaceStore();
   const { user } = useAuthStore();
+  const { toast, pushRealtimeNotification, fetchNotifications, markAsRead, dismissToast } =
+    useNotificationsStore();
   const isEmployee = user?.role === 'EMPLOYEE';
+  const isHod = user?.role === 'HOD';
   const location = useLocation();
   const navigate = useNavigate();
+
+  // Global real-time WebSocket notification listener
+  useEffect(() => {
+    if (!user?.id) return;
+    fetchNotifications();
+    const s = getSocket();
+    const onNotif = (notif: AppNotification) => {
+      pushRealtimeNotification(notif);
+    };
+    const onRefresh = () => {
+      fetchNotifications();
+    };
+    s.on('notification', onNotif);
+    window.addEventListener('sci:notifications-updated', onRefresh);
+    return () => {
+      s.off('notification', onNotif);
+      window.removeEventListener('sci:notifications-updated', onRefresh);
+    };
+  }, [user?.id, fetchNotifications, pushRealtimeNotification]);
+
+  useEffect(() => {
+    if (!toast) return;
+    const timer = setTimeout(() => dismissToast(), 8000);
+    return () => clearTimeout(timer);
+  }, [toast, dismissToast]);
+
+  const handleOpenToast = async (n: AppNotification) => {
+    await markAsRead(n.id);
+    dismissToast();
+    if (n.type === 'HR_ONBOARDING_SUBMISSION' || n.referenceType === 'staff-directory') {
+      openTab({ id: 'staff-directory', type: 'staff-directory', label: 'Staff & Asset Directory' });
+    } else if (
+      n.type === 'HR_ONBOARDING_ADMITTED' ||
+      n.type === 'HR_ONBOARDING_REJECTED' ||
+      n.referenceType === 'hr-onboarding'
+    ) {
+      openTab({ id: 'hr-onboarding', type: 'hr-onboarding', label: 'HR Onboarding' });
+    } else if (n.referenceType === 'ticket' && n.referenceId) {
+      openTab({
+        id: `ticket-${n.referenceId}`,
+        type: 'ticket-detail',
+        label: '#Ticket',
+        entityId: n.referenceId,
+      });
+    } else if (n.referenceType === 'task') {
+      openTab({ id: 'daily-tasks', type: 'tasks', label: 'Daily Tasks' });
+    } else if (n.referenceType === 'asset-request') {
+      if (isHod) {
+        openTab({ id: 'hod-asset-requests', type: 'hod-asset-requests', label: 'Dept Asset Requests' });
+      } else if (isEmployee) {
+        openTab({ id: 'my-assets', type: 'my-assets', label: 'My IT Assets' });
+      } else {
+        openTab({ id: 'asset-purchase-records', type: 'asset-purchase-records', label: 'Asset Purchase Record' });
+      }
+    }
+  };
 
   // 1. Initial boot: open Dashboard tab if no tabs are open
   useEffect(() => {
@@ -74,6 +138,10 @@ export function AppLayout() {
         openTab({ id: 'admin', type: 'admin', label: 'Settings' });
       } else if (pathname === '/tasks') {
         openTab({ id: 'daily-tasks', type: 'tasks', label: 'Daily Tasks' });
+      } else if (pathname === '/hr-onboarding') {
+        openTab({ id: 'hr-onboarding', type: 'hr-onboarding', label: 'HR Onboarding' });
+      } else if (pathname === '/profile') {
+        openTab({ id: 'profile', type: 'profile', label: 'My Profile' });
       } else {
         openTab({ id: 'dashboard', type: 'dashboard', label: isEmployee ? 'Self-Service Desk' : 'Dashboard' });
       }
@@ -102,6 +170,8 @@ export function AppLayout() {
     else if (activeTab.type === 'reports') targetPath = '/reports';
     else if (activeTab.type === 'admin') targetPath = '/admin';
     else if (activeTab.type === 'tasks') targetPath = '/tasks';
+    else if (activeTab.type === 'hr-onboarding') targetPath = '/hr-onboarding';
+    else if (activeTab.type === 'profile') targetPath = '/profile';
     else if (activeTab.id === 'problems') targetPath = '/problems';
     else if (activeTab.id === 'changes') targetPath = '/changes';
     else if (activeTab.id === 'service-requests') targetPath = '/service-requests';
@@ -243,6 +313,10 @@ export function AppLayout() {
             <AdminAssetsInventoryPage />
           </div>
         );
+      case 'hr-onboarding':
+        return <HrOnboardingPage />;
+      case 'profile':
+        return <UserProfilePage />;
       default:
         if (activeTab.id === 'problems') {
           return (
@@ -301,6 +375,39 @@ export function AppLayout() {
           {renderActiveTabContent()}
         </main>
       </div>
+
+      {/* Real-time WebSocket Toast Notification */}
+      {toast && (
+        <div className="fixed bottom-4 right-4 z-[90] w-80 sm:w-96 bg-slate-900 text-white border border-slate-700 rounded-2xl shadow-2xl p-3.5 print:hidden animate-fadeIn">
+          <div className="flex items-start gap-3">
+            <div className="w-8 h-8 rounded-xl bg-blue-600/20 border border-blue-500/40 text-blue-400 flex items-center justify-center shrink-0 mt-0.5">
+              <Bell className="w-4 h-4" />
+            </div>
+            <div className="flex-1 min-w-0">
+              <div className="flex items-start justify-between gap-2">
+                <p className="text-xs font-bold text-white leading-snug">{toast.title}</p>
+                <button
+                  type="button"
+                  onClick={dismissToast}
+                  className="text-slate-400 hover:text-white p-0.5 shrink-0"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </div>
+              <p className="text-[11px] text-slate-300 mt-1 line-clamp-2">{toast.message}</p>
+              <div className="flex items-center justify-end gap-2 mt-2">
+                <button
+                  type="button"
+                  onClick={() => handleOpenToast(toast)}
+                  className="px-2.5 py-1 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-[11px] font-semibold transition-colors"
+                >
+                  Open
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

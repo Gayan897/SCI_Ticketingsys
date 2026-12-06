@@ -81,6 +81,26 @@ export class UsersController {
     });
   }
 
+  @Get('me/profile')
+  @ApiOperation({ summary: 'Get authenticated user full profile and directory details' })
+  async getMyProfile(@CurrentUser() currentUser: any) {
+    const user = await this.usersService.findById(currentUser.sub);
+    if (!user) return null;
+    const { passwordHash, ...safeUser } = user;
+    const overrides: any[] = await this.usersService.getDirectoryOverrides();
+    const emailLower = String(safeUser.email || '').toLowerCase();
+    const matchedOverride = overrides.find(
+      (o) =>
+        !o?.deleted &&
+        ((o.linkedUserId && o.linkedUserId === safeUser.id) ||
+          (o.email && emailLower && o.email.toLowerCase() === emailLower)),
+    );
+    return {
+      user: safeUser,
+      directoryOverride: matchedOverride || null,
+    };
+  }
+
   @Get('my-hod')
   @ApiOperation({ summary: 'Get the Head of Department for the currently authenticated user' })
   async getMyHod(@CurrentUser() currentUser: any) {
@@ -173,13 +193,15 @@ export class UsersController {
   @ApiOperation({ summary: 'Get user by ID' })
   async findOne(@Param('id') id: string, @CurrentUser() currentUser: any) {
     // Users can view their own profile, admins/managers can view anyone
-    if (
+    const targetId =
       currentUser.sub !== id &&
       ![Role.SYSTEM_ADMIN, Role.IT_MANAGER].includes(currentUser.role)
-    ) {
-      return this.usersService.findById(currentUser.sub);
-    }
-    return this.usersService.findById(id);
+        ? currentUser.sub
+        : id;
+    const user = await this.usersService.findById(targetId);
+    if (!user) return null;
+    const { passwordHash, ...safeUser } = user;
+    return safeUser;
   }
 
   @Patch(':id')

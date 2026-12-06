@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   LayoutGrid,
   Layers,
@@ -17,10 +17,13 @@ import {
   Award,
   Users,
   Laptop,
+  UserPlus,
 } from 'lucide-react';
 import { cn } from '../../lib/utils';
 import { useWorkspaceStore } from '../../stores/workspace.store';
 import { useAuthStore } from '../../stores/auth.store';
+import { useNotificationsStore } from '../../stores/notifications.store';
+import { isHrOnboardingAuthorized } from '../../data/hr-onboarding-config';
 
 interface SidebarItem {
   id: string;
@@ -91,7 +94,8 @@ function SidebarIconButton({
 
 export function ZammadSidebar() {
   const { sidebarPanel, toggleSidebarPanel, openTab, activeTabId, tabs } = useWorkspaceStore();
-  const { user, logout } = useAuthStore();
+  const { user } = useAuthStore();
+  const [avatarHovered, setAvatarHovered] = useState(false);
 
   const isEmployee = user?.role === 'EMPLOYEE';
   const isHod = user?.role === 'HOD';
@@ -99,6 +103,15 @@ export function ZammadSidebar() {
   const isItAssistant = user?.role === 'IT_ASSISTANT';
   const isSysAdmin = user?.role === 'SYSTEM_ADMIN';
   const isItStaff = isItManager || isItAssistant || isSysAdmin;
+  const canAccessHrOnboarding = isHrOnboardingAuthorized(user);
+  const unreadCount = useNotificationsStore((s) => s.unreadCount);
+  const fetchNotifications = useNotificationsStore((s) => s.fetchNotifications);
+
+  useEffect(() => {
+    if (user?.id) {
+      fetchNotifications();
+    }
+  }, [user?.id, fetchNotifications]);
 
   const handleDashboard = () => {
     openTab({
@@ -187,6 +200,7 @@ export function ZammadSidebar() {
   const isKbActive = activeTabId === 'knowledge-base';
   const isPurchaseRecordsActive = activeTabId === 'asset-purchase-records';
   const isStaffDirectoryActive = activeTabId === 'staff-directory';
+  const isHrOnboardingActive = activeTabId === 'hr-onboarding';
   const isAssetRequestActive = activeTabId === 'asset-request';
   const isHodAssetRequestsActive = activeTabId === 'hod-asset-requests';
   const isHodAssetsActive = activeTabId === 'hod-assets';
@@ -194,6 +208,7 @@ export function ZammadSidebar() {
   const isNotificationsActive = sidebarPanel === 'notifications';
   const isDepartmentHeadsActive = activeTabId === 'admin';
   const isSettingsActive = activeTabId === 'settings';
+  const isProfileActive = activeTabId === 'profile';
 
   const userInitials = user
     ? `${user.firstName?.[0] || ''}${user.lastName?.[0] || ''}`.toUpperCase()
@@ -301,6 +316,22 @@ export function ZammadSidebar() {
           />
         )}
 
+        {/* HR Onboarding Desk (Anuki, Chenuki, Imalka & Admins) */}
+        {canAccessHrOnboarding && (
+          <SidebarIconButton
+            icon={UserPlus}
+            label="HR Onboarding (Admit New Member)"
+            isActive={isHrOnboardingActive}
+            onClick={() =>
+              openTab({
+                id: 'hr-onboarding',
+                type: 'hr-onboarding',
+                label: 'HR Onboarding',
+              })
+            }
+          />
+        )}
+
         {/* IT Assets Inventory for IT Staff & Admins */}
         {isItStaff && (
           <SidebarIconButton
@@ -372,7 +403,7 @@ export function ZammadSidebar() {
           label="Notifications"
           isActive={isNotificationsActive}
           onClick={handleNotifications}
-          badge={1}
+          badge={unreadCount}
         />
         {(isSysAdmin || isItManager) && (
           <SidebarIconButton
@@ -383,19 +414,32 @@ export function ZammadSidebar() {
           />
         )}
 
-        {/* User avatar */}
+        {/* User avatar -> Open Profile */}
         <div className="relative flex items-center justify-center py-2">
           <div className="relative">
             <button
-              onClick={() => logout()}
-              title="Logout"
-              className="w-8 h-8 rounded-full bg-gradient-to-br from-emerald-400 to-teal-600 flex items-center justify-center text-white text-xs font-semibold hover:ring-2 hover:ring-white/30 transition-all"
+              type="button"
+              onClick={() =>
+                openTab({
+                  id: 'profile',
+                  type: 'profile',
+                  label: 'My Profile',
+                })
+              }
+              onMouseEnter={() => setAvatarHovered(true)}
+              onMouseLeave={() => setAvatarHovered(false)}
+              title="My Profile & Account"
+              className={cn(
+                'w-8 h-8 rounded-full bg-gradient-to-br from-emerald-400 to-teal-600 flex items-center justify-center text-white text-xs font-semibold hover:ring-2 hover:ring-white/40 transition-all cursor-pointer',
+                isProfileActive && 'ring-2 ring-blue-400',
+              )}
             >
               {userInitials}
             </button>
             {/* Online status dot */}
-            <div className="absolute -bottom-0.5 -right-0.5 w-3 h-3 rounded-full bg-emerald-400 border-2 border-[#1b1e28]" />
+            <div className="absolute -bottom-0.5 -right-0.5 w-3 h-3 rounded-full bg-emerald-400 border-2 border-[#1b1e28] pointer-events-none" />
           </div>
+          <SidebarTooltip label="My Profile & Sign Out" visible={avatarHovered} />
         </div>
       </div>
     </div>

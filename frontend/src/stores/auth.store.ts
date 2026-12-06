@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import { User } from '../types';
 import { api } from '../lib/api';
 import { connectSocket, disconnectSocket } from '../lib/socket';
+import { useNotificationsStore } from './notifications.store';
 
 interface AuthState {
   user: User | null;
@@ -53,6 +54,7 @@ export const useAuthStore = create<AuthState>((set) => ({
       localStorage.removeItem('itsm_refresh_token');
       localStorage.removeItem('itsm_user');
       disconnectSocket();
+      useNotificationsStore.getState().reset();
       set({ user: null, token: null, isAuthenticated: false, isLoading: false });
       window.location.href = '/login';
     }

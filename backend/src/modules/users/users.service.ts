@@ -236,6 +236,7 @@ export class UsersService {
     const entry = {
       id,
       name,
+      ...(data?.shortName ? { shortName: String(data.shortName).trim() } : {}),
       epfNo: String(data?.epfNo || '').trim(),
       company: String(data?.company || '').trim() || 'SCI',
       department: String(data?.department || '').trim() || 'General',
@@ -246,7 +247,12 @@ export class UsersService {
       immediateSupervisor: String(data?.immediateSupervisor || '').trim(),
       assignedHod: String(data?.assignedHod || '').trim() || '-',
       email: String(data?.email || '').trim().toLowerCase(),
-      source: 'CUSTOM_DIRECTORY',
+      ...(data?.phone ? { phone: String(data.phone).trim() } : {}),
+      ...(data?.workLocation ? { workLocation: String(data.workLocation).trim() } : {}),
+      ...(data?.onboardingSubmissionId
+        ? { onboardingSubmissionId: String(data.onboardingSubmissionId).trim() }
+        : {}),
+      source: String(data?.source || '').trim() || 'CUSTOM_DIRECTORY',
       deleted: false,
       createdAt: now,
       updatedAt: now,

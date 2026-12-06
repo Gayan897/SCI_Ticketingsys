@@ -24,6 +24,7 @@ import { SearchModule } from './modules/search/search.module';
 import { HealthModule } from './modules/health/health.module';
 import { TasksModule } from './modules/tasks/tasks.module';
 import { SettingsModule } from './modules/settings/settings.module';
+import { HrOnboardingModule } from './modules/hr-onboarding/hr-onboarding.module';
 
 import { JwtAuthGuard } from './common/guards/jwt-auth.guard';
 import { RolesGuard } from './common/guards/roles.guard';
@@ -61,6 +62,7 @@ import { AuditInterceptor } from './common/interceptors/audit.interceptor';
     HealthModule,
     TasksModule,
     SettingsModule,
+    HrOnboardingModule,
   ],
   providers: [
     {

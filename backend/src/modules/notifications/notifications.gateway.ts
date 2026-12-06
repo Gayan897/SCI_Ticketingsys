@@ -10,7 +10,7 @@ import { Logger } from '@nestjs/common';
 
 @WebSocketGateway({
   cors: {
-    origin: '*',
+    origin: true,
     credentials: true,
   },
 })
@@ -42,13 +42,22 @@ export class NotificationsGateway implements OnGatewayConnection, OnGatewayDisco
   handleAuthenticate(client: Socket, payload: { userId: string }) {
     if (!payload?.userId) return;
     const existing = this.userSockets.get(payload.userId) || [];
-    this.userSockets.set(payload.userId, [...existing, client.id]);
+    if (!existing.includes(client.id)) {
+      this.userSockets.set(payload.userId, [...existing, client.id]);
+    }
     client.join(`user:${payload.userId}`);
     this.logger.log(`User ${payload.userId} authenticated on socket ${client.id}`);
   }
 
   emitToUser(userId: string, event: string, data: any) {
-    if (this.server) {
+    if (this.server && userId) {
+      this.server.to(`user:${userId}`).emit(event, data);
+    }
+  }
+
+  emitToUsers(userIds: string[], event: string, data: any) {
+    if (!this.server) return;
+    for (const userId of new Set(userIds.filter(Boolean))) {
       this.server.to(`user:${userId}`).emit(event, data);
     }
   }
@@ -59,4 +68,3 @@ export class NotificationsGateway implements OnGatewayConnection, OnGatewayDisco
     }
   }
 }
-

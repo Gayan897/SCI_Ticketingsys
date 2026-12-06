@@ -13,11 +13,16 @@ import {
   FileText,
   Laptop,
   Boxes,
+  UserPlus,
+  Bell,
+  Trash2,
 } from 'lucide-react';
-import { cn } from '../../lib/utils';
+import { cn, formatTimeAgo } from '../../lib/utils';
 import { useWorkspaceStore } from '../../stores/workspace.store';
 import { useAuthStore } from '../../stores/auth.store';
+import { useNotificationsStore, AppNotification } from '../../stores/notifications.store';
 import { api } from '../../lib/api';
+import { isHrOnboardingAuthorized } from '../../data/hr-onboarding-config';
 
 interface OverviewCount {
   myAssigned: number;
@@ -35,6 +40,19 @@ export function ZammadSecondaryPanel() {
   const isHod = user?.role === 'HOD';
   const isEndUser = isEmployee || isHod;
   const isSysAdmin = user?.role === 'SYSTEM_ADMIN';
+  const canAccessHrOnboarding = isHrOnboardingAuthorized(user);
+  const {
+    notifications,
+    unreadCount,
+    loading: loadingNotifications,
+    error: notificationError,
+    fetchNotifications,
+    markAsRead,
+    markAllAsRead,
+    deleteNotification,
+    clearReadNotifications,
+    deleteAllNotifications,
+  } = useNotificationsStore();
   const [counts, setCounts] = useState<OverviewCount>({
     myAssigned: 0,
     unassigned: 0,
@@ -72,7 +90,67 @@ export function ZammadSecondaryPanel() {
       const interval = setInterval(fetchCounts, 15000);
       return () => clearInterval(interval);
     }
-  }, [sidebarPanel]);
+    if (sidebarPanel === 'notifications') {
+      fetchNotifications();
+    }
+  }, [sidebarPanel, fetchNotifications]);
+
+  const handleOpenNotification = async (n: AppNotification) => {
+    if (!n.isRead) {
+      await markAsRead(n.id);
+    }
+
+    if (n.type === 'HR_ONBOARDING_SUBMISSION' || n.referenceType === 'staff-directory') {
+      openTab({
+        id: 'staff-directory',
+        type: 'staff-directory',
+        label: 'Staff & Asset Directory',
+      });
+    } else if (
+      n.type === 'HR_ONBOARDING_ADMITTED' ||
+      n.type === 'HR_ONBOARDING_REJECTED' ||
+      n.referenceType === 'hr-onboarding'
+    ) {
+      openTab({
+        id: 'hr-onboarding',
+        type: 'hr-onboarding',
+        label: 'HR Onboarding',
+      });
+    } else if (n.referenceType === 'ticket' && n.referenceId) {
+      openTab({
+        id: `ticket-${n.referenceId}`,
+        type: 'ticket-detail',
+        label: '#Ticket',
+        entityId: n.referenceId,
+      });
+    } else if (n.referenceType === 'task') {
+      openTab({
+        id: 'daily-tasks',
+        type: 'tasks',
+        label: 'Daily Tasks',
+      });
+    } else if (n.referenceType === 'asset-request') {
+      if (isHod) {
+        openTab({
+          id: 'hod-asset-requests',
+          type: 'hod-asset-requests',
+          label: 'Dept Asset Requests',
+        });
+      } else if (isEmployee) {
+        openTab({
+          id: 'my-assets',
+          type: 'my-assets',
+          label: 'My IT Assets',
+        });
+      } else {
+        openTab({
+          id: 'asset-purchase-records',
+          type: 'asset-purchase-records',
+          label: 'Asset Purchase Record',
+        });
+      }
+    }
+  };
 
   if (!sidebarPanel) return null;
 
@@ -103,13 +181,18 @@ export function ZammadSecondaryPanel() {
           {sidebarPanel === 'recent' && 'Recent Work'}
         </span>
         <div className="flex items-center gap-1">
-          {sidebarPanel === 'overviews' && (
+          {(sidebarPanel === 'overviews' || sidebarPanel === 'notifications') && (
             <button
-              onClick={fetchCounts}
-              title="Refresh counts"
+              onClick={sidebarPanel === 'overviews' ? fetchCounts : fetchNotifications}
+              title={sidebarPanel === 'overviews' ? 'Refresh counts' : 'Refresh notifications'}
               className="p-1 rounded text-slate-400 hover:text-slate-200 hover:bg-slate-800"
             >
-              <RefreshCw className={cn('w-3.5 h-3.5', loading && 'animate-spin')} />
+              <RefreshCw
+                className={cn(
+                  'w-3.5 h-3.5',
+                  (sidebarPanel === 'overviews' ? loading : loadingNotifications) && 'animate-spin',
+                )}
+              />
             </button>
           )}
           <button
@@ -203,6 +286,15 @@ export function ZammadSecondaryPanel() {
                       >
                         <Laptop className="w-3.5 h-3.5 text-indigo-400" />
                         <span>My Assigned IT Assets</span>
+                      </button>
+                    )}
+                    {canAccessHrOnboarding && (
+                      <button
+                        onClick={() => handleOpenModule('hr-onboarding', 'HR Onboarding', 'hr-onboarding')}
+                        className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-md text-emerald-300 hover:bg-emerald-950/60 hover:text-white transition-colors"
+                      >
+                        <UserPlus className="w-3.5 h-3.5 text-emerald-400" />
+                        <span>HR Member Onboarding</span>
                       </button>
                     )}
                     <button
@@ -363,83 +455,118 @@ export function ZammadSecondaryPanel() {
 
         {sidebarPanel === 'notifications' && (
           <div className="p-3 space-y-3">
-            <div className="flex items-center justify-between text-slate-400 pb-2 border-b border-slate-800">
-              <span className="text-[11px]">3 Unread</span>
-              <button className="text-[11px] text-blue-400 hover:underline flex items-center gap-1">
-                <Check className="w-3 h-3" /> Mark all read
-              </button>
-            </div>
-
-            <div className="space-y-2">
-              <div
-                onClick={() =>
-                  openTab({
-                    id: 'ticket-INC-1002',
-                    type: 'ticket-detail',
-                    label: '#INC-1002',
-                    entityId: 'INC-1002',
-                    status: 'IN_PROGRESS',
-                    priority: 'P1',
-                  })
-                }
-                className="p-2.5 rounded-lg bg-slate-800/80 hover:bg-slate-800 border border-slate-700/60 cursor-pointer space-y-1"
-              >
-                <div className="flex items-center justify-between">
-                  <span className="font-semibold text-rose-400 text-[11px]">P1 Escalation</span>
-                  <span className="text-[10px] text-slate-400">2m ago</span>
-                </div>
-                <p className="text-slate-200 text-xs font-medium line-clamp-1">
-                  Primary Payment Gateway 502 Bad Gateway
-                </p>
-                <p className="text-slate-400 text-[11px]">Sarah assigned ticket to you.</p>
-              </div>
-
-              <div
-                onClick={() =>
-                  openTab({
-                    id: 'ticket-INC-1004',
-                    type: 'ticket-detail',
-                    label: '#INC-1004',
-                    entityId: 'INC-1004',
-                    status: 'PENDING',
-                    priority: 'P2',
-                  })
-                }
-                className="p-2.5 rounded-lg bg-slate-800/80 hover:bg-slate-800 border border-slate-700/60 cursor-pointer space-y-1"
-              >
-                <div className="flex items-center justify-between">
-                  <span className="font-semibold text-amber-400 text-[11px]">SLA Warning</span>
-                  <span className="text-[10px] text-slate-400">14m ago</span>
-                </div>
-                <p className="text-slate-200 text-xs font-medium line-clamp-1">
-                  Customer replied with diagnostic logs
-                </p>
-                <p className="text-slate-400 text-[11px]">Ticket #INC-1004 SLA timer resumed.</p>
-              </div>
-
-              <div
-                onClick={() =>
-                  openTab({
-                    id: 'ticket-INC-1007',
-                    type: 'ticket-detail',
-                    label: '#INC-1007',
-                    entityId: 'INC-1007',
-                    status: 'RESOLVED',
-                    priority: 'P3',
-                  })
-                }
-                className="p-2.5 rounded-lg bg-slate-800/80 hover:bg-slate-800 border border-slate-700/60 cursor-pointer space-y-1"
-              >
-                <div className="flex items-center justify-between">
-                  <span className="font-semibold text-emerald-400 text-[11px]">Resolved</span>
-                  <span className="text-[10px] text-slate-400">1h ago</span>
-                </div>
-                <p className="text-slate-200 text-xs font-medium line-clamp-1">
-                  VPN Certificate Revocation & Re-issue
-                </p>
-                <p className="text-slate-400 text-[11px]">Marked as resolved by David Tech.</p>
+            <div className="flex items-center justify-between text-slate-400 pb-2 border-b border-slate-800 gap-2 flex-wrap">
+              <span className="text-[11px] font-medium">{unreadCount} Unread</span>
+              <div className="flex items-center gap-2">
+                {unreadCount > 0 && (
+                  <button
+                    type="button"
+                    onClick={markAllAsRead}
+                    className="text-[11px] text-blue-400 hover:underline flex items-center gap-1"
+                  >
+                    <Check className="w-3 h-3" /> Read all
+                  </button>
+                )}
+                {notifications.some((n) => n.isRead) && (
+                  <button
+                    type="button"
+                    onClick={clearReadNotifications}
+                    className="text-[11px] text-slate-400 hover:text-amber-300 flex items-center gap-1"
+                    title="Clear read notifications"
+                  >
+                    <Trash2 className="w-3 h-3" /> Clear read
+                  </button>
+                )}
+                {notifications.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={deleteAllNotifications}
+                    className="text-[11px] text-rose-400 hover:text-rose-300 flex items-center gap-1"
+                    title="Delete all notifications"
+                  >
+                    <Trash2 className="w-3 h-3" /> Delete all
+                  </button>
+                )}
               </div>
             </div>
+
+            {notificationError && (
+              <div className="p-2 rounded-lg bg-rose-950/70 border border-rose-700/60 text-[11px] text-rose-200">
+                {notificationError}
+              </div>
+            )}
+
+            {loadingNotifications && notifications.length === 0 ? (
+              <div className="py-8 text-center text-slate-500 text-[11px]">
+                Loading notifications...
+              </div>
+            ) : notifications.length === 0 ? (
+              <div className="py-8 text-center text-slate-500 space-y-1.5">
+                <Bell className="w-6 h-6 mx-auto text-slate-600" />
+                <p className="text-[11px]">You&apos;re all caught up — no notifications.</p>
+              </div>
+            ) : (
+              <div className="space-y-2">
+                {notifications.map((n) => (
+                  <div
+                    key={n.id}
+                    onClick={() => handleOpenNotification(n)}
+                    className={`group p-2.5 rounded-lg border cursor-pointer space-y-1 transition-colors relative ${
+                      n.isRead
+                        ? 'bg-slate-800/40 border-slate-800 hover:bg-slate-800/70'
+                        : 'bg-slate-800/95 border-blue-600/60 hover:bg-slate-800'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span
+                        className={`font-semibold text-[11px] flex items-center gap-1.5 ${
+                          n.type === 'HR_ONBOARDING_SUBMISSION'
+                            ? 'text-emerald-400'
+                            : n.type === 'HR_ONBOARDING_REJECTED'
+                            ? 'text-rose-400'
+                            : n.type?.startsWith('ASSET')
+                            ? 'text-amber-400'
+                            : n.type?.startsWith('TASK')
+                            ? 'text-purple-400'
+                            : 'text-blue-400'
+                        }`}
+                      >
+                        {!n.isRead && <span className="w-1.5 h-1.5 rounded-full bg-blue-400 shrink-0" />}
+                        {n.type === 'HR_ONBOARDING_SUBMISSION'
+                          ? 'HR Onboarding'
+                          : n.type === 'HR_ONBOARDING_ADMITTED'
+                          ? 'Admitted'
+                          : n.type === 'HR_ONBOARDING_REJECTED'
+                          ? 'Returned'
+                          : n.type?.startsWith('ASSET')
+                          ? 'Asset Request'
+                          : n.type?.startsWith('TASK')
+                          ? 'Daily Task'
+                          : 'Ticket'}
+                      </span>
+                      <div className="flex items-center gap-1.5">
+                        <span className="text-[10px] text-slate-400">
+                          {n.createdAt ? formatTimeAgo(n.createdAt) : ''}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            deleteNotification(n.id);
+                          }}
+                          title="Delete notification"
+                          className="p-1 rounded text-slate-400 hover:text-rose-400 hover:bg-slate-700/60 transition-colors"
+                        >
+                          <Trash2 className="w-3 h-3" />
+                        </button>
+                      </div>
+                    </div>
+                    <p className="text-slate-100 text-xs font-medium line-clamp-2">{n.title}</p>
+                    <p className="text-slate-400 text-[11px] line-clamp-3">{n.message}</p>
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
         )}
       </div>

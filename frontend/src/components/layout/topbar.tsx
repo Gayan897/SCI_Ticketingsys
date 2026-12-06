@@ -1,11 +1,15 @@
 import React, { useState } from 'react';
 import { Search, Bell, LogOut, ShieldAlert } from 'lucide-react';
 import { useAuthStore } from '../../stores/auth.store';
+import { useNotificationsStore } from '../../stores/notifications.store';
+import { useWorkspaceStore } from '../../stores/workspace.store';
 import { api } from '../../lib/api';
 import { useNavigate } from 'react-router-dom';
 
 export function Topbar() {
   const { user, logout } = useAuthStore();
+  const unreadCount = useNotificationsStore((s) => s.unreadCount);
+  const { setSidebarPanel } = useWorkspaceStore();
   const navigate = useNavigate();
   const [searchTerm, setSearchTerm] = useState('');
   const [searchResults, setSearchResults] = useState<any>(null);
@@ -110,12 +114,16 @@ export function Topbar() {
 
         {/* Notifications Icon */}
         <button
-          onClick={() => navigate('/notifications')}
+          onClick={() => setSidebarPanel('notifications')}
           className="p-2 text-slate-500 hover:text-slate-700 hover:bg-slate-100 rounded-lg relative"
           title="Notifications"
         >
           <Bell className="w-4 h-4" />
-          <span className="w-2 h-2 rounded-full bg-blue-600 absolute top-1.5 right-1.5 ring-2 ring-white" />
+          {unreadCount > 0 && (
+            <span className="min-w-[16px] h-4 px-1 rounded-full bg-red-500 text-[10px] font-bold text-white flex items-center justify-center absolute -top-0.5 -right-0.5 ring-2 ring-white">
+              {unreadCount > 99 ? '99+' : unreadCount}
+            </span>
+          )}
         </button>
 
         {/* User Info & Logout */}

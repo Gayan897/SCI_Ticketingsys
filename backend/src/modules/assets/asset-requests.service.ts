@@ -1,6 +1,7 @@
 import { Injectable, NotFoundException, BadRequestException, ForbiddenException } from '@nestjs/common';
 import { FirebaseService } from '../../firebase/firebase.service';
 import { AssetRequestStatus, Role, AssetType, AssetStatus } from '../../common/interfaces/types';
+import { NotificationsService } from '../notifications/notifications.service';
 
 export interface AssetRequestItemDto {
   itemNumber?: number;
@@ -16,7 +17,10 @@ export interface AssetRequestItemDto {
 export class AssetRequestsService {
   private readonly COLLECTION = 'asset_requests';
 
-  constructor(private firebaseService: FirebaseService) {}
+  constructor(
+    private firebaseService: FirebaseService,
+    private notificationsService: NotificationsService,
+  ) {}
 
   private async generateRequestNumber(): Promise<string> {
     const year = new Date().getFullYear();
@@ -136,6 +140,53 @@ export class AssetRequestsService {
     };
 
     await this.firebaseService.doc(this.COLLECTION, id).set(assetRequest);
+
+    // Notify department HOD(s) and IT Admin / IT Manager
+    try {
+      await this.notificationsService.notifyRoles(
+        [Role.SYSTEM_ADMIN, Role.IT_MANAGER],
+        {
+          title: `New Asset Request: ${requestNumber}`,
+          message: `${assetRequest.requestingPerson} (${company}${requestingDepartment ? ` • ${requestingDepartment}` : ''}) submitted an asset request.`,
+          type: 'ASSET_REQUEST_CREATED',
+          referenceId: id,
+          referenceType: 'asset-request',
+        },
+        user?.id || user?.sub,
+      );
+
+      if (requestingDepartment) {
+        const hodSnap = await this.firebaseService
+          .collection('users')
+          .where('role', '==', Role.HOD)
+          .where('isActive', '==', true)
+          .get();
+        const deptLower = requestingDepartment.trim().toLowerCase();
+        const compLower = company.trim().toLowerCase();
+        await Promise.all(
+          hodSnap.docs
+            .map((d) => ({ id: d.id, ...(d.data() as any) }))
+            .filter(
+              (h) =>
+                (h.departmentName || '').trim().toLowerCase() === deptLower &&
+                (!h.company || !compLower || h.company.trim().toLowerCase() === compLower),
+            )
+            .map((h) =>
+              this.notificationsService.sendNotification({
+                userId: h.id,
+                title: `Department Asset Approval: ${requestNumber}`,
+                message: `${assetRequest.requestingPerson} requested IT equipment (${requestingDepartment}). Please review.`,
+                type: 'ASSET_REQUEST_CREATED',
+                referenceId: id,
+                referenceType: 'asset-request',
+              }),
+            ),
+        );
+      }
+    } catch {
+      // non-fatal notification error
+    }
+
     return assetRequest;
   }
 
@@ -303,7 +354,38 @@ export class AssetRequestsService {
     }
 
     await this.firebaseService.doc(this.COLLECTION, id).update(updates);
-    return this.findById(id);
+    const updatedReq: any = await this.findById(id);
+
+    if (data.recommendation !== undefined) {
+      const targetUserId = existing.requestingPersonId;
+      if (targetUserId) {
+        this.notificationsService
+          .sendNotification({
+            userId: targetUserId,
+            title: `Asset Request ${existing.requestNumber}: ${data.recommendation}`,
+            message: `${updates.recommendationBy} marked your request as ${data.recommendation}${data.recommendationNotes ? ` — ${data.recommendationNotes}` : ''}.`,
+            type: 'ASSET_REQUEST_UPDATED',
+            referenceId: id,
+            referenceType: 'asset-request',
+          })
+          .catch(() => {});
+      }
+      this.notificationsService
+        .notifyRoles(
+          [Role.SYSTEM_ADMIN, Role.IT_MANAGER],
+          {
+            title: `HOD ${data.recommendation}: ${existing.requestNumber}`,
+            message: `${updates.recommendationBy} marked ${existing.requestingPerson}'s asset request as ${data.recommendation}.`,
+            type: 'ASSET_REQUEST_UPDATED',
+            referenceId: id,
+            referenceType: 'asset-request',
+          },
+          user?.id || user?.sub,
+        )
+        .catch(() => {});
+    }
+
+    return updatedReq;
   }
 
   async signApproval(
@@ -408,6 +490,20 @@ export class AssetRequestsService {
     }
 
     const updated = await this.findById(id);
+
+    if (existing.requestingPersonId) {
+      this.notificationsService
+        .sendNotification({
+          userId: existing.requestingPersonId,
+          title: `Assets Handed Over: ${existing.requestNumber}`,
+          message: `Your requested IT equipment (${createdAssets.length} item(s)) has been handed over and registered to your profile.`,
+          type: 'ASSET_HANDED_OVER',
+          referenceId: id,
+          referenceType: 'asset-request',
+        })
+        .catch(() => {});
+    }
+
     return {
       request: updated,
       registeredAssets: createdAssets,
