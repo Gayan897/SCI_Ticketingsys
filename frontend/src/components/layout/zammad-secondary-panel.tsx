@@ -95,6 +95,12 @@ export function ZammadSecondaryPanel() {
     }
   }, [sidebarPanel, fetchNotifications]);
 
+  const closeOnMobile = () => {
+    if (typeof window !== 'undefined' && window.innerWidth < 768) {
+      setSidebarPanel(null);
+    }
+  };
+
   const handleOpenNotification = async (n: AppNotification) => {
     if (!n.isRead) {
       await markAsRead(n.id);
@@ -150,6 +156,7 @@ export function ZammadSecondaryPanel() {
         });
       }
     }
+    closeOnMobile();
   };
 
   if (!sidebarPanel) return null;
@@ -161,6 +168,7 @@ export function ZammadSecondaryPanel() {
       label: label,
       entityId: filterKey,
     });
+    closeOnMobile();
   };
 
   const handleOpenModule = (moduleId: string, label: string, type: any) => {
@@ -169,10 +177,16 @@ export function ZammadSecondaryPanel() {
       type: type,
       label: label,
     });
+    closeOnMobile();
   };
 
   return (
-    <aside className="w-64 bg-slate-900 border-r border-slate-800 flex flex-col flex-shrink-0 select-none z-30 transition-all duration-200">
+    <>
+      <div
+        className="fixed inset-0 bg-slate-950/60 backdrop-blur-[1px] z-40 md:hidden"
+        onClick={() => setSidebarPanel(null)}
+      />
+      <aside className="fixed inset-y-0 left-0 z-50 w-[85vw] max-w-[300px] md:static md:w-64 md:z-30 bg-slate-900 border-r border-slate-800 flex flex-col flex-shrink-0 select-none transition-all duration-200 shadow-2xl md:shadow-none">
       {/* Panel Header */}
       <div className="h-12 px-4 border-b border-slate-800 flex items-center justify-between text-slate-200">
         <span className="text-xs font-semibold uppercase tracking-wider text-slate-400">
@@ -571,6 +585,7 @@ export function ZammadSecondaryPanel() {
         )}
       </div>
     </aside>
+    </>
   );
 }
 

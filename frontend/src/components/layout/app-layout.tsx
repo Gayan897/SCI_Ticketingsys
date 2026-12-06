@@ -231,20 +231,20 @@ export function AppLayout() {
         );
       case 'incident-detail':
         return (
-          <div className="p-6 max-w-7xl mx-auto">
+          <div className="p-3 sm:p-6 max-w-7xl mx-auto">
             <IncidentsPage />
           </div>
         );
       case 'asset-detail':
       case 'asset-purchase-records':
         return (
-          <div className="p-4 sm:p-6 w-full max-w-[1920px] mx-auto">
+          <div className="p-3 sm:p-6 w-full max-w-[1920px] mx-auto">
             <AssetsPage initialTab="requests" />
           </div>
         );
       case 'asset-request':
         return (
-          <div className="p-6 max-w-5xl mx-auto">
+          <div className="p-3 sm:p-6 max-w-5xl mx-auto">
             <EmployeeAssetRequestForm
               initialRequest={activeTab.requestData}
               onSuccess={() => {
@@ -261,55 +261,55 @@ export function AppLayout() {
         return <KnowledgeBasePage articleId={activeTab.entityId} />;
       case 'reports':
         return (
-          <div className="p-6 max-w-7xl mx-auto">
+          <div className="p-3 sm:p-6 max-w-7xl mx-auto">
             <ReportsPage />
           </div>
         );
       case 'admin':
         return (
-          <div className="p-4 sm:p-6 w-full max-w-[1920px] mx-auto">
+          <div className="p-3 sm:p-6 w-full max-w-[1920px] mx-auto">
             <AdminPage initialTab={activeTab.entityId as any} />
           </div>
         );
       case 'settings':
         return (
-          <div className="p-4 sm:p-6 w-full max-w-[1920px] mx-auto">
+          <div className="p-3 sm:p-6 w-full max-w-[1920px] mx-auto">
             <SettingsPage initialTab={activeTab.entityId} />
           </div>
         );
       case 'staff-directory':
         return (
-          <div className="p-6 max-w-7xl mx-auto">
+          <div className="p-3 sm:p-6 max-w-7xl mx-auto">
             <StaffDirectoryPage />
           </div>
         );
       case 'tasks':
         return (
-          <div className="p-6 max-w-7xl mx-auto">
+          <div className="p-3 sm:p-6 max-w-7xl mx-auto">
             <TasksPage />
           </div>
         );
       case 'hod-asset-requests':
         return (
-          <div className="p-6 max-w-7xl mx-auto">
+          <div className="p-3 sm:p-6 max-w-7xl mx-auto">
             <HodAssetRequestsPage />
           </div>
         );
       case 'hod-assets':
         return (
-          <div className="p-4 sm:p-6 w-full max-w-[1920px] mx-auto">
+          <div className="p-3 sm:p-6 w-full max-w-[1920px] mx-auto">
             <HodDepartmentAssetsPage />
           </div>
         );
       case 'my-assets':
         return (
-          <div className="p-4 sm:p-6 w-full max-w-[1920px] mx-auto">
+          <div className="p-3 sm:p-6 w-full max-w-[1920px] mx-auto">
             <MyAssetsPage />
           </div>
         );
       case 'it-assets':
         return (
-          <div className="p-4 sm:p-6 w-full max-w-[1920px] mx-auto">
+          <div className="p-3 sm:p-6 w-full max-w-[1920px] mx-auto">
             <AdminAssetsInventoryPage />
           </div>
         );
@@ -320,21 +320,21 @@ export function AppLayout() {
       default:
         if (activeTab.id === 'problems') {
           return (
-            <div className="p-6 max-w-7xl mx-auto">
+            <div className="p-3 sm:p-6 max-w-7xl mx-auto">
               <ProblemsPage />
             </div>
           );
         }
         if (activeTab.id === 'changes') {
           return (
-            <div className="p-6 max-w-7xl mx-auto">
+            <div className="p-3 sm:p-6 max-w-7xl mx-auto">
               <ChangesPage />
             </div>
           );
         }
         if (activeTab.id === 'service-requests') {
           return (
-            <div className="p-6 max-w-7xl mx-auto">
+            <div className="p-3 sm:p-6 max-w-7xl mx-auto">
               <ServiceRequestsPage />
             </div>
           );
@@ -344,8 +344,8 @@ export function AppLayout() {
   };
 
   return (
-    <div className="flex h-screen w-screen overflow-hidden bg-slate-900 font-['Inter',sans-serif] print:h-auto print:w-auto print:overflow-visible print:bg-white print:block">
-      {/* 1. Global slim icon sidebar (56px) */}
+    <div className="flex h-[100dvh] w-full overflow-hidden bg-slate-900 font-['Inter',sans-serif] print:h-auto print:w-auto print:overflow-visible print:bg-white print:block">
+      {/* 1. Global slim icon sidebar (desktop) + mobile navigation drawer */}
       <div className="print:hidden">
         <ZammadSidebar />
       </div>
@@ -378,7 +378,7 @@ export function AppLayout() {
 
       {/* Real-time WebSocket Toast Notification */}
       {toast && (
-        <div className="fixed bottom-4 right-4 z-[90] w-80 sm:w-96 bg-slate-900 text-white border border-slate-700 rounded-2xl shadow-2xl p-3.5 print:hidden animate-fadeIn">
+        <div className="fixed bottom-3 left-3 right-3 sm:left-auto sm:bottom-4 sm:right-4 z-[90] sm:w-96 bg-slate-900 text-white border border-slate-700 rounded-2xl shadow-2xl p-3.5 print:hidden animate-fadeIn">
           <div className="flex items-start gap-3">
             <div className="w-8 h-8 rounded-xl bg-blue-600/20 border border-blue-500/40 text-blue-400 flex items-center justify-center shrink-0 mt-0.5">
               <Bell className="w-4 h-4" />

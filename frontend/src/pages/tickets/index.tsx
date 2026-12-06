@@ -22,6 +22,7 @@ import {
   X,
   User,
   Filter,
+  ArrowLeft,
 } from 'lucide-react';
 import { Button } from '../../components/ui/button';
 import { StatusBadge } from '../../components/ui/status-badge';
@@ -201,6 +202,7 @@ export function TicketsListPage({ filterPreset, embedded = false }: TicketsListP
   const [sortBy, setSortBy] = useState<string>('updated_at-desc');
   const [layoutMode, setLayoutMode] = useState<'split' | 'table'>('split');
   const [selectedTicketId, setSelectedTicketId] = useState<string | null>(null);
+  const [mobileShowDetail, setMobileShowDetail] = useState(false);
 
   const [searchTerm, setSearchTerm] = useState('');
   const [priorityFilter, setPriorityFilter] = useState<string>('');
@@ -484,7 +486,7 @@ export function TicketsListPage({ filterPreset, embedded = false }: TicketsListP
       {/* 1. SPICEWORKS COMPACT TOP NAVIGATION & VIEW HEADER                */}
       {/* ================================================================= */}
       {!embedded && (
-        <div className="bg-white border-b border-slate-200 px-4 py-2 flex items-center justify-between gap-3 flex-shrink-0">
+        <div className="bg-white border-b border-slate-200 px-3 sm:px-4 py-2 flex items-center justify-between gap-2 sm:gap-3 flex-wrap flex-shrink-0">
           <div className="flex items-center gap-2.5 min-w-0">
             <div className="w-7 h-7 rounded-lg bg-[#F26522] text-white flex items-center justify-center shadow-xs shrink-0">
               <TicketIcon className="w-3.5 h-3.5" />
@@ -584,8 +586,8 @@ export function TicketsListPage({ filterPreset, embedded = false }: TicketsListP
       {/* ================================================================= */}
       {/* 2. COMPACT QUEUE TABS + SEARCH + SORT + FILTER TOGGLE             */}
       {/* ================================================================= */}
-      <div className="bg-slate-50 border-b border-slate-200 px-4 py-1.5 flex items-center justify-between gap-2 flex-wrap flex-shrink-0">
-        <div className="flex items-center gap-1 overflow-x-auto text-xs">
+      <div className="bg-slate-50 border-b border-slate-200 px-3 sm:px-4 py-1.5 flex items-center justify-between gap-2 flex-wrap flex-shrink-0">
+        <div className="flex items-center gap-1 overflow-x-auto no-scrollbar w-full md:w-auto text-xs">
           {viewTabs.map((tab) => {
             const Icon = tab.icon;
             const isActive = activeView === tab.key;
@@ -631,15 +633,15 @@ export function TicketsListPage({ filterPreset, embedded = false }: TicketsListP
           })}
         </div>
 
-        <div className="flex items-center gap-1.5 shrink-0">
-          <form onSubmit={handleSearchSubmit} className="relative">
+        <div className="flex items-center gap-1.5 w-full md:w-auto flex-wrap sm:flex-nowrap shrink-0">
+          <form onSubmit={handleSearchSubmit} className="relative flex-1 sm:flex-none">
             <Search className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
             <input
               type="text"
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
               placeholder="Search #INC, title, user..."
-              className="bg-white border border-slate-200 rounded-lg pl-8 pr-2.5 py-1 text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-[#F26522]/30 focus:border-[#F26522] w-44 xl:w-52"
+              className="bg-white border border-slate-200 rounded-lg pl-8 pr-2.5 py-1 text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-[#F26522]/30 focus:border-[#F26522] w-full sm:w-44 xl:w-52"
             />
           </form>
 
@@ -973,7 +975,12 @@ export function TicketsListPage({ filterPreset, embedded = false }: TicketsListP
       {layoutMode === 'split' ? (
         <div className="flex-1 flex min-h-0 overflow-hidden">
           {/* LEFT PANE: Compact Spiceworks Queue List */}
-          <div className="w-full md:w-[300px] lg:w-[320px] xl:w-[350px] bg-white border-r border-slate-200 flex flex-col min-h-0 flex-shrink-0">
+          <div
+            className={cn(
+              'w-full md:w-[300px] lg:w-[320px] xl:w-[350px] bg-white border-r border-slate-200 flex-col min-h-0 flex-shrink-0',
+              mobileShowDetail && selectedTicketId ? 'hidden md:flex' : 'flex',
+            )}
+          >
             {/* List Subheader */}
             <div className="px-3.5 py-2 bg-slate-50 border-b border-slate-200 flex items-center justify-between text-[11px] text-slate-500">
               <label className="flex items-center gap-2 cursor-pointer font-medium">
@@ -1019,7 +1026,10 @@ export function TicketsListPage({ filterPreset, embedded = false }: TicketsListP
                   return (
                     <div
                       key={t.id}
-                      onClick={() => setSelectedTicketId(t.id)}
+                      onClick={() => {
+                        setSelectedTicketId(t.id);
+                        setMobileShowDetail(true);
+                      }}
                       className={cn(
                         'p-3.5 cursor-pointer transition-colors border-l-4 group',
                         priorityStripeClass(t.priority),
@@ -1129,7 +1139,24 @@ export function TicketsListPage({ filterPreset, embedded = false }: TicketsListP
           </div>
 
           {/* RIGHT PANE: Live Spiceworks Ticket Workspace */}
-          <div className="hidden md:flex flex-1 min-w-0 flex-col bg-white">
+          <div
+            className={cn(
+              'flex-1 min-w-0 flex-col bg-white',
+              mobileShowDetail && selectedTicketId ? 'flex' : 'hidden md:flex',
+            )}
+          >
+            {mobileShowDetail && selectedTicketId && (
+              <div className="md:hidden bg-slate-50 border-b border-slate-200 px-3 py-2 flex items-center justify-between flex-shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setMobileShowDetail(false)}
+                  className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-700 hover:text-[#d95314]"
+                >
+                  <ArrowLeft className="w-3.5 h-3.5" />
+                  <span>Back to Ticket Queue</span>
+                </button>
+              </div>
+            )}
             {selectedTicketId ? (
               <SpiceworksTicketWorkspace
                 ticketId={selectedTicketId}
@@ -1157,7 +1184,7 @@ export function TicketsListPage({ filterPreset, embedded = false }: TicketsListP
         /* ================================================================= */
         <div className="flex-1 flex flex-col min-h-0 bg-white">
           <div className="flex-1 overflow-auto">
-            <table className="w-full text-left border-collapse">
+            <table className="w-full min-w-[820px] text-left border-collapse">
               <thead>
                 <tr className="bg-slate-50 border-b border-slate-200 text-[11px] font-bold text-slate-500 uppercase tracking-wider sticky top-0 z-10">
                   {isTechnician && (

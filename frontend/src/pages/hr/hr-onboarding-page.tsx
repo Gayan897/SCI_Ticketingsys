@@ -331,7 +331,7 @@ export function HrOnboardingPage() {
         </div>
 
         {/* Summary KPI Strip */}
-        <div className="grid grid-cols-3 gap-3 mt-4 pt-4 border-t border-white/10 text-xs">
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 sm:gap-3 mt-4 pt-4 border-t border-white/10 text-xs">
           <div className="bg-slate-950/40 rounded-xl p-3 border border-white/10">
             <span className="text-[10px] text-amber-300 uppercase font-bold block">
               Pending Admin Review

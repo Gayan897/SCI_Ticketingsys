@@ -418,7 +418,7 @@ export function CreateTicketPage() {
       {/* ================================================================= */}
       {/* 1. SPICEWORKS TOP HEADER BAR                                      */}
       {/* ================================================================= */}
-      <div className="bg-white border-b border-slate-200 px-5 py-2.5 flex items-center justify-between gap-3 flex-shrink-0">
+      <div className="bg-white border-b border-slate-200 px-3 sm:px-5 py-2.5 flex flex-wrap items-center justify-between gap-2.5 sm:gap-3 flex-shrink-0">
         <div className="flex items-center gap-3 min-w-0">
           <div className="w-8 h-8 rounded-lg bg-[#F26522] text-white flex items-center justify-center shadow-xs shrink-0">
             <TicketIcon className="w-4 h-4" />
@@ -496,9 +496,9 @@ export function CreateTicketPage() {
       {/* ================================================================= */}
       {/* 2. SPICEWORKS TWO-PANE TICKET COMPOSER                            */}
       {/* ================================================================= */}
-      <form onSubmit={handleSubmit} className="flex-1 flex min-h-0 overflow-hidden">
+      <form onSubmit={handleSubmit} className="flex-1 flex flex-col md:flex-row min-h-0 overflow-y-auto md:overflow-hidden">
         {/* LEFT PANE: Quick Templates, Summary, Category Pills, Description & Screenshots */}
-        <div className="flex-1 overflow-y-auto p-5 lg:p-6">
+        <div className="md:flex-1 md:overflow-y-auto p-3 sm:p-5 lg:p-6">
           <div className="max-w-4xl mx-auto space-y-5">
             {/* Quick Issue Templates Strip */}
             <div className="bg-white rounded-xl border border-slate-200 p-4 shadow-2xs">
@@ -803,7 +803,7 @@ export function CreateTicketPage() {
         {/* ================================================================= */}
         {/* RIGHT PANE: SPICEWORKS TICKET PROPERTIES & LINKED HARDWARE        */}
         {/* ================================================================= */}
-        <aside className="hidden md:flex w-80 xl:w-96 bg-white border-l border-slate-200 flex-col overflow-y-auto divide-y divide-slate-100 flex-shrink-0 text-xs">
+        <aside className="flex w-full md:w-80 xl:w-96 bg-white border-t md:border-t-0 md:border-l border-slate-200 flex-col md:overflow-y-auto divide-y divide-slate-100 flex-shrink-0 text-xs">
           {/* Priority Visual Picker */}
           <div className="p-4 space-y-3">
             <div className="flex items-center justify-between">

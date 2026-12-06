@@ -97,7 +97,9 @@ export function SpiceworksTicketWorkspace({
 
   // Feed display toggles (Spiceworks style)
   const [feedSort, setFeedSort] = useState<'newest' | 'oldest'>('newest');
-  const [showSidebar, setShowSidebar] = useState(true);
+  const [showSidebar, setShowSidebar] = useState<boolean>(() =>
+    typeof window !== 'undefined' ? window.innerWidth >= 1024 : true,
+  );
 
   // Reference lists
   const [agents, setAgents] = useState<any[]>(propAgents || []);
@@ -520,8 +522,8 @@ export function SpiceworksTicketWorkspace({
       {/* ================================================================= */}
       {/* 1. SPICEWORKS TOP TICKET HEADER & QUICK TRIAGE ACTIONS            */}
       {/* ================================================================= */}
-      <div className="bg-white border-b border-slate-200 px-5 py-3 flex flex-col gap-2.5 flex-shrink-0">
-        <div className="flex items-start justify-between gap-3">
+      <div className="bg-white border-b border-slate-200 px-3 sm:px-5 py-3 flex flex-col gap-2.5 flex-shrink-0">
+        <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-2.5 sm:gap-3">
           {/* Left: Ticket Number + Editable Summary */}
           <div className="min-w-0 flex-1">
             <div className="flex items-center gap-2 flex-wrap mb-1">
@@ -724,11 +726,11 @@ export function SpiceworksTicketWorkspace({
       {/* ================================================================= */}
       {/* 2. BODY: TABBED CONVERSATION / ACTIVITY + DETAILS SIDEBAR         */}
       {/* ================================================================= */}
-      <div className="flex-1 flex min-h-0 overflow-hidden">
+      <div className="flex-1 flex min-h-0 overflow-hidden relative">
         {/* CENTER COLUMN: Pinned Sub-Tabs + Scrollable Content + Docked Composer */}
         <div className="flex-1 flex flex-col min-w-0 min-h-0 overflow-hidden bg-slate-50/70">
           {/* Workspace Section Tabs + Quick Action */}
-          <div className="px-4 py-2 bg-white border-b border-slate-200 flex items-center justify-between gap-2 flex-shrink-0">
+          <div className="px-3 sm:px-4 py-2 bg-white border-b border-slate-200 flex items-center justify-between gap-2 flex-wrap flex-shrink-0">
             <div className="flex items-center gap-1 bg-slate-100 p-0.5 rounded-lg text-xs">
               <button
                 type="button"
@@ -1314,19 +1316,34 @@ export function SpiceworksTicketWorkspace({
         {/* 3. SPICEWORKS RIGHT ATTRIBUTES & CONTEXT SIDEBAR                  */}
         {/* ================================================================= */}
         {showSidebar && (
-          <aside className="w-64 xl:w-72 bg-white border-l border-slate-200 flex flex-col overflow-y-auto divide-y divide-slate-100 flex-shrink-0 text-xs">
-            {/* Inline Attributes Section */}
-            <div className="p-4 space-y-3">
-              <div className="flex items-center justify-between">
-                <h3 className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
-                  Ticket Details
-                </h3>
-                {savingField && (
-                  <span className="text-[10px] font-medium text-[#d95314] animate-pulse">
-                    Saving {savingField}...
-                  </span>
-                )}
-              </div>
+          <>
+            <div
+              className="fixed inset-0 bg-slate-950/50 backdrop-blur-[1px] z-30 lg:hidden"
+              onClick={() => setShowSidebar(false)}
+            />
+            <aside className="fixed inset-y-0 right-0 z-40 w-[85vw] max-w-[300px] shadow-2xl lg:static lg:w-64 xl:w-72 lg:shadow-none bg-white border-l border-slate-200 flex flex-col overflow-y-auto divide-y divide-slate-100 flex-shrink-0 text-xs">
+              {/* Inline Attributes Section */}
+              <div className="p-4 space-y-3">
+                <div className="flex items-center justify-between">
+                  <h3 className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                    Ticket Details
+                  </h3>
+                  <div className="flex items-center gap-2">
+                    {savingField && (
+                      <span className="text-[10px] font-medium text-[#d95314] animate-pulse">
+                        Saving {savingField}...
+                      </span>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => setShowSidebar(false)}
+                      className="lg:hidden p-1 rounded text-slate-400 hover:text-slate-700 hover:bg-slate-100"
+                      aria-label="Close ticket details"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                </div>
 
               {/* Status */}
               <div>
@@ -1742,6 +1759,7 @@ export function SpiceworksTicketWorkspace({
               </button>
             </div>
           </aside>
+          </>
         )}
       </div>
     </div>

@@ -143,9 +143,9 @@ export function DashboardPage() {
     ).length;
 
     return (
-      <div className="p-6 space-y-6 max-w-7xl mx-auto font-['Inter',sans-serif]">
+      <div className="p-3 sm:p-6 space-y-5 sm:space-y-6 max-w-7xl mx-auto font-['Inter',sans-serif]">
         {/* Executive Header Banner */}
-        <div className="bg-gradient-to-r from-amber-950 via-slate-900 to-slate-950 rounded-2xl p-6 text-white shadow-xl border border-amber-800/50 flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+        <div className="bg-gradient-to-r from-amber-950 via-slate-900 to-slate-950 rounded-2xl p-4 sm:p-6 text-white shadow-xl border border-amber-800/50 flex flex-col md:flex-row md:items-center md:justify-between gap-4">
           <div>
             <div className="inline-flex items-center gap-2 px-2.5 py-1 rounded-full bg-amber-900/80 text-amber-300 text-xs font-semibold mb-2 border border-amber-700/60">
               <Award className="w-3.5 h-3.5 text-amber-400" />
@@ -199,7 +199,7 @@ export function DashboardPage() {
         </div>
 
         {/* Executive Stat Cards */}
-        <div className="grid grid-cols-1 sm:grid-cols-4 gap-4">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
           <div
             onClick={() =>
               openTab({
@@ -589,9 +589,9 @@ export function DashboardPage() {
     const isHodActiveInPortal = Boolean(employeeHodInfo?.isRegistered && employeeHodInfo?.isActive);
 
     return (
-      <div className="p-6 space-y-6 max-w-7xl mx-auto font-['Inter',sans-serif]">
+      <div className="p-3 sm:p-6 space-y-5 sm:space-y-6 max-w-7xl mx-auto font-['Inter',sans-serif]">
         {/* Employee Hero Header */}
-        <div className="bg-gradient-to-r from-blue-900 to-indigo-950 rounded-2xl p-6 text-white shadow-lg border border-blue-800/60 flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+        <div className="bg-gradient-to-r from-blue-900 to-indigo-950 rounded-2xl p-4 sm:p-6 text-white shadow-lg border border-blue-800/60 flex flex-col md:flex-row md:items-center md:justify-between gap-4">
           <div>
             <div className="inline-flex items-center gap-2 px-2.5 py-1 rounded-full bg-blue-800/80 text-blue-200 text-xs font-semibold mb-2">
               <span className="w-2 h-2 rounded-full bg-emerald-400" />
@@ -605,7 +605,7 @@ export function DashboardPage() {
             </p>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <button
               onClick={() =>
                 openTab({
@@ -936,11 +936,11 @@ export function DashboardPage() {
   // IT MANAGER & SYSADMIN OPERATIONAL VIEW
   // ==========================================
   return (
-    <div className="p-6 space-y-6 max-w-7xl mx-auto font-['Inter',sans-serif]">
+    <div className="p-3 sm:p-6 space-y-5 sm:space-y-6 max-w-7xl mx-auto font-['Inter',sans-serif]">
       {/* 1. Header Toolbar */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
-          <div className="flex items-center gap-2 mb-1">
+          <div className="flex flex-wrap items-center gap-2 mb-1">
             <span
               className={`text-[10px] font-mono px-2 py-0.5 rounded-full border ${isSysAdmin
                   ? 'bg-purple-950/80 border-purple-600 text-purple-300'
@@ -966,7 +966,7 @@ export function DashboardPage() {
           </p>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           {(isItManager || isSysAdmin) && (
             <button
               onClick={() =>

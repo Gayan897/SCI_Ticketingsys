@@ -18,12 +18,35 @@ export function LoginPage() {
   const navigate = useNavigate();
   const { login } = useAuthStore();
 
-  // Port awareness:
+  // Port / Portal awareness:
   // Port 5173: Employee Self-Service Desk
   // Port 5174: IT Management & Admin Console
   // Port 5175: Head of Department (HOD) Portal
-  const isPort5174 = window.location.port === '5174';
-  const isPort5175 = window.location.port === '5175';
+  const portalMode = import.meta.env.VITE_PORTAL_MODE;
+  const queryPortal = new URLSearchParams(window.location.search).get('portal');
+  const hostname = window.location.hostname.toLowerCase();
+  const isLocalHost = hostname === 'localhost' || hostname === '127.0.0.1';
+
+  const isPort5174 =
+    window.location.port === '5174' ||
+    portalMode === '5174' ||
+    queryPortal === '5174' ||
+    (!isLocalHost && hostname.includes('sci-itsm-admin'));
+  const isPort5175 =
+    window.location.port === '5175' ||
+    portalMode === '5175' ||
+    queryPortal === '5175' ||
+    (!isLocalHost && hostname.includes('sci-itsm-hod'));
+
+  const deskPortalUrl = isLocalHost
+    ? 'http://localhost:5173'
+    : import.meta.env.VITE_DESK_URL || 'https://sci-itsm-platform.netlify.app';
+  const adminPortalUrl = isLocalHost
+    ? 'http://localhost:5174'
+    : import.meta.env.VITE_ADMIN_URL || 'https://sci-itsm-admin.netlify.app';
+  const hodPortalUrl = isLocalHost
+    ? 'http://localhost:5175'
+    : import.meta.env.VITE_HOD_URL || 'https://sci-itsm-hod.netlify.app';
 
   // Login Form States
   const [email, setEmail] = useState('');
@@ -125,7 +148,7 @@ export function LoginPage() {
   };
 
   return (
-    <div className="min-h-screen flex items-center justify-center py-10 px-4 sm:px-6 lg:px-8 font-['Inter',sans-serif] relative overflow-hidden text-slate-100 select-none">
+    <div className="min-h-[100dvh] flex items-center justify-center py-6 sm:py-10 px-3 sm:px-6 lg:px-8 font-['Inter',sans-serif] relative overflow-hidden text-slate-100 select-none">
       {/* ── 1. ULTRA-CRISP LOW-BLUR BACKGROUND (Subtle 1.5px blur: photos stay sharp and recognizable) ── */}
       <div
         className="absolute inset-0 w-full h-full bg-cover bg-center bg-no-repeat transition-all duration-700 pointer-events-none"
@@ -222,7 +245,7 @@ export function LoginPage() {
             }}
           />
 
-          <div className="p-7 sm:p-9">
+          <div className="p-5 sm:p-9">
             {/* Header / Brand & Port Pill */}
             <div className="text-center mb-6">
               {/* Badge */}
@@ -429,9 +452,9 @@ export function LoginPage() {
               </p>
 
               {/* Modern Glass Navigation Pills */}
-              <div className="inline-flex items-center gap-1.5 p-1 rounded-2xl border border-white/10 bg-white/[0.04] backdrop-blur-md text-[11px]">
+              <div className="inline-flex flex-wrap justify-center items-center gap-1.5 p-1 rounded-2xl border border-white/10 bg-white/[0.04] backdrop-blur-md text-[11px]">
                 <a
-                  href="http://localhost:5173"
+                  href={deskPortalUrl}
                   className={`px-2.5 py-1 rounded-xl transition-all font-medium ${
                     !isPort5174 && !isPort5175
                       ? 'bg-blue-600/80 text-white font-bold shadow-sm'
@@ -441,7 +464,7 @@ export function LoginPage() {
                   Desk :5173
                 </a>
                 <a
-                  href="http://localhost:5174"
+                  href={adminPortalUrl}
                   className={`px-2.5 py-1 rounded-xl transition-all font-medium ${
                     isPort5174
                       ? 'bg-purple-600/80 text-white font-bold shadow-sm'
@@ -451,7 +474,7 @@ export function LoginPage() {
                   IT :5174
                 </a>
                 <a
-                  href="http://localhost:5175"
+                  href={hodPortalUrl}
                   className={`px-2.5 py-1 rounded-xl transition-all font-medium ${
                     isPort5175
                       ? 'bg-amber-600/80 text-white font-bold shadow-sm'

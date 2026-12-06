@@ -20,6 +20,7 @@ interface WorkspaceState {
 
   // Secondary sidebar panel state
   sidebarPanel: 'overviews' | 'notifications' | 'recent' | null;
+  mobileNavOpen: boolean;
 
   // Actions
   openTab: (tab: Omit<WorkspaceTab, 'id'> & { id?: string }) => void;
@@ -28,6 +29,8 @@ interface WorkspaceState {
   updateTab: (tabId: string, updates: Partial<WorkspaceTab>) => void;
   setSidebarPanel: (panel: 'overviews' | 'notifications' | 'recent' | null) => void;
   toggleSidebarPanel: (panel: 'overviews' | 'notifications' | 'recent') => void;
+  setMobileNavOpen: (open: boolean) => void;
+  toggleMobileNav: () => void;
   closeAllTabs: () => void;
   closeOtherTabs: (keepTabId: string) => void;
 }
@@ -36,11 +39,12 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
   tabs: [],
   activeTabId: null,
   sidebarPanel: null,
+  mobileNavOpen: false,
 
   openTab: (tabData) => {
     const tabId = tabData.id || `${tabData.type}-${tabData.entityId || Date.now()}`;
     const newTab: WorkspaceTab = { ...tabData, id: tabId };
-    set({ tabs: [newTab], activeTabId: tabId });
+    set({ tabs: [newTab], activeTabId: tabId, mobileNavOpen: false });
   },
 
   closeTab: (tabId) => {
@@ -72,8 +76,12 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
 
   toggleSidebarPanel: (panel) => {
     const { sidebarPanel } = get();
-    set({ sidebarPanel: sidebarPanel === panel ? null : panel });
+    set({ sidebarPanel: sidebarPanel === panel ? null : panel, mobileNavOpen: false });
   },
+
+  setMobileNavOpen: (open) => set({ mobileNavOpen: open }),
+
+  toggleMobileNav: () => set((state) => ({ mobileNavOpen: !state.mobileNavOpen })),
 
   closeAllTabs: () => set({ tabs: [], activeTabId: null }),
 

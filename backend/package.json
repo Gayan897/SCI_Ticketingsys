@@ -41,7 +41,6 @@
     "firebase-admin": "^12.6.0",
     "helmet": "^7.1.0",
     "ioredis": "^5.4.1",
-    "itsm-platform": "file:..",
     "nanoid": "^3.3.7",
     "nodemailer": "^10.6.1",
     "passport": "^0.7.0",
